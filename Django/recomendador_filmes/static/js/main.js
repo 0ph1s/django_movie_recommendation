@@ -105,7 +105,7 @@ const ready = carregamento ?? entradaPorTransicao;
 document.fonts.ready.then(async () => {
   initMagnetic(document, { reduced });
   // Os títulos só se revelam quando a página fica visível (depois do carregamento ou da cortina).
-  ready.then(() => initReveal(document, { reduced }));
+  initReveal(document, { reduced, ready });
   if (!moduloDaPagina) return;
   try {
     const modulo = await moduloDaPagina;
