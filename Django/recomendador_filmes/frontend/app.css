@@ -124,6 +124,7 @@ html.is-entering [data-transition-label] {
 
 /* Elementos da abertura começam ocultos; o GSAP os revela. Rede de segurança: 3 s. */
 @media (prefers-reduced-motion: no-preference) {
+  html.js [data-reveal],
   html.js [data-hero-title],
   html.js [data-hero-copy],
   html.js [data-hero-actions] {
