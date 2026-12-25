@@ -8,7 +8,6 @@ votos muito diferentes (milhares no TMDB, centenas de milhares no MyAnimeList), 
 comparar percentis dentro do tipo é o que torna os números comparáveis entre si.
 """
 import numpy as np
-import pandas as pd
 
 
 def bayesian_rating(nota, votos, m, c):
@@ -30,6 +29,8 @@ def quality_signals(df, vote_quantile):
     popularity  percentil da popularidade no tipo
     votes       percentil da contagem de votos no tipo (usado como corte de obscuridade)
     """
+    import pandas as pd
+
     rating = np.zeros(len(df), dtype=np.float32)
     popularity = np.zeros(len(df), dtype=np.float32)
     votes = np.zeros(len(df), dtype=np.float32)

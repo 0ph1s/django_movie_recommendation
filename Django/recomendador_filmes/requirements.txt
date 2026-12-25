@@ -1,8 +1,8 @@
+# O que o site precisa para responder (é o que o Vercel instala). Mantenha enxuto: acima de
+# ~245 MB o Vercel instala parte das dependências a cada partida a frio.
 Django>=5.2,<6.0
-pandas>=2.2
 numpy>=2.0
 scipy>=1.13
-scikit-learn>=1.5
 joblib>=1.4
 # Produção (Vercel): Postgres via DATABASE_URL e estáticos servidos pelo próprio Django.
 dj-database-url>=2.2

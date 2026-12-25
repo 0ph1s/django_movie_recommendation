@@ -22,10 +22,10 @@ import unicodedata
 from dataclasses import dataclass
 
 import numpy as np
-import pandas as pd
 from scipy import sparse
-from sklearn.feature_extraction.text import TfidfVectorizer
-from sklearn.preprocessing import normalize
+
+# pandas e scikit-learn são importados dentro das funções: só a construção do índice os usa, e o
+# pacote do Vercel não os inclui (ver requirements-indice.txt).
 
 KINDS = ['movie', 'series', 'anime']
 YEAR_CENTERS = np.arange(1910, 2031, 10, dtype=np.float32)
@@ -56,6 +56,8 @@ def slug_token(texto):
 
 def build_features(df, config):
     """Recebe um DataFrame do catálogo (ver engine._load_catalog) e devolve a FeatureMatrix."""
+    from sklearn.preprocessing import normalize
+
     pesos = config.block_weights
     labels = {}
 
@@ -80,6 +82,8 @@ def _min_df(n):
 
 
 def _synopsis_block(df, config):
+    from sklearn.feature_extraction.text import TfidfVectorizer
+
     textos = (df['overview'].fillna('') + ' ' + df['tagline'].fillna('')).str.strip()
     vetorizador = TfidfVectorizer(
         stop_words='english',
@@ -144,6 +148,8 @@ def _people_tokens(texto, prefixo, labels):
 
 
 def _tags_block(df, config, labels):
+    from sklearn.feature_extraction.text import TfidfVectorizer
+
     documentos = []
     for linha in df.itertuples(index=False):
         tokens = []
@@ -185,6 +191,9 @@ def _rbf(valores, centros, sigma):
 
 
 def _attributes_block(df):
+    import pandas as pd
+    from sklearn.preprocessing import normalize
+
     tipo = np.stack([(df['kind'] == k).to_numpy(np.float32) for k in KINDS], axis=1)
     ano = _rbf(df['year'].astype('float32'), YEAR_CENTERS, YEAR_SIGMA)
     # Sem votos, a nota não significa nada: fica fora (zeros).

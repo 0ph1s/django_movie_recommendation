@@ -26,7 +26,6 @@ from dataclasses import dataclass, field, replace
 
 import joblib
 import numpy as np
-import pandas as pd
 from django.db import DatabaseError
 from django.db.models import Count, Max
 
@@ -235,13 +234,19 @@ def _from_snapshot(config, fingerprint, atual):
 
 
 def _build_and_save(config, fingerprint):
-    indice = build_index(_load_catalog(), config, fingerprint)
+    try:
+        indice = build_index(_load_catalog(), config, fingerprint)
+    except ImportError as erro:  # o Vercel não tem pandas nem scikit-learn: só baixa o índice
+        logger.error('Nenhum índice publicado serve a este código.', exc_info=True)
+        raise EmptyCatalog('O índice de recomendação ainda não foi publicado. Tente de novo em alguns minutos.') from erro
     config.index_path.parent.mkdir(parents=True, exist_ok=True)
     joblib.dump(indice, config.index_path, compress=3)
     return indice
 
 
 def _load_catalog():
+    import pandas as pd
+
     campos = ['id', 'kind', 'title', 'overview', 'tagline', 'keywords', 'cast', 'director',
               'year', 'vote_average', 'vote_count', 'popularity']
     df = pd.DataFrame.from_records(

@@ -7,7 +7,7 @@ import { gsap } from 'gsap';
 import { startScroll, stopScroll } from './smooth-scroll.js';
 
 const SESSION_KEY = 'angulo:loaded';
-const MIN_DURATION = 1.4;  // s
+const MIN_DURATION = 0.6;  // s
 const MAX_DURATION = 7;    // s: se algo travar, o site abre mesmo assim
 const RAMP = ' .:-=+*%#';
 
@@ -45,7 +45,7 @@ export function runLoader({ field, tarefas }) {
       // O alvo é o progresso real, mas limitado pelo tempo mínimo de exibição.
       const real = tarefas.length ? concluidas / tarefas.length : 1;
       const alvo = Math.min(real, decorrido / MIN_DURATION);
-      exibido += (alvo - exibido) * 0.12;
+      exibido += (alvo - exibido) * 0.25;
       if (alvo === 1 && exibido > 0.995) exibido = 1;
 
       contador.textContent = String(Math.round(exibido * 100)).padStart(3, '0');

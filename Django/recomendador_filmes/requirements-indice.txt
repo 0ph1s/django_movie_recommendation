@@ -1,0 +1,4 @@
+# Desenvolvimento e rotina diária: o site mais o que importa o catálogo e constrói o índice.
+-r requirements.txt
+pandas>=2.2
+scikit-learn>=1.5
