@@ -166,8 +166,10 @@ O workflow `.github/workflows/sync-catalog.yml` mantém a produção atualizada 
 No Vercel, cada instância nova baixa esse arquivo em vez de reconstruir o índice a partir do
 banco (o que levaria dezenas de segundos com 17 mil títulos). Se o catálogo mudou depois da
 última publicação, a instância segue com o índice publicado até sair o próximo; só sem nenhum
-publicado (ou se o download falhar) ela reconstrói, como antes. Localmente nada muda: o índice
-é construído e guardado em `var/`.
+publicado que sirva (ou se o download falhar) o Vercel responde que o índice ainda não está
+disponível: ele não instala pandas nem scikit-learn, para o pacote ficar pequeno e a primeira
+visita subir mais rápido. Por isso, **depois de mudar os pesos ou o formato do índice, rode a
+rotina "Sincroniza o catálogo"**. Localmente nada muda: o índice é construído e guardado em `var/`.
 
 A rotina não aplica migrações: se houver alguma pendente no banco, ela para no início. Segredos
 do repositório que ela usa: `DATABASE_URL`, `TMDB_API_KEY` e `BLOB_READ_WRITE_TOKEN`.
@@ -507,7 +509,8 @@ e os estáticos via WhiteNoise) e um Postgres do Neon instalado pelo Marketplace
 
 Detalhes: no Vercel, `DEBUG` fica desligado por padrão e os domínios `*.vercel.app` são aceitos
 automaticamente. O índice de recomendação vem pronto do Vercel Blob (ver "Rotina diária") e fica
-em `/tmp` enquanto a instância viver; sem nenhum publicado, é reconstruído no primeiro acesso.
+em `/tmp` enquanto a instância viver; sem nenhum publicado, as recomendações ficam indisponíveis
+até a rotina publicar o primeiro.
 
 ## Configuração para produção
 
