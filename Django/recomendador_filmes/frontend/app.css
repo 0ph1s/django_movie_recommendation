@@ -114,6 +114,14 @@
   }
 }
 
+/* O nome do destino fica sobre essa cortina, para não piscar na troca de página. */
+html.is-entering [data-transition-label] {
+  z-index: 101;
+  opacity: 1;
+  visibility: visible;
+  animation: cortina-fallback 0.3s 2.5s forwards;
+}
+
 /* Elementos da abertura começam ocultos; o GSAP os revela. Rede de segurança: 3 s. */
 @media (prefers-reduced-motion: no-preference) {
   html.js [data-hero-title],
@@ -342,7 +350,8 @@ html.is-loading .loader {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  html.is-entering body::after { display: none; }
+  html.is-entering body::after,
+  html.is-entering [data-transition-label] { display: none; }
 }
 
 /* Avisos (django.contrib.messages): entram de baixo e somem sozinhos depois de 9 s (o relógio corre já durante a cortina da transição). */

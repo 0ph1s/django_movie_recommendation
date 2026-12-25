@@ -1,7 +1,7 @@
 // Tela de carregamento da primeira visita de cada sessão. O contador acompanha tarefas reais
 // (fontes, módulo da página, recursos da página) e nunca anda mais rápido que MIN_DURATION,
 // para não piscar. No fim, entrega o lugar para a mesma cortina ASCII da transição entre
-// páginas, que recua e revela o site.
+// páginas, em que um ângulo se abre e revela o site.
 import { gsap } from 'gsap';
 
 import { startScroll, stopScroll } from './smooth-scroll.js';
@@ -94,19 +94,19 @@ function sair({ html, tela, field, resolve }) {
   // Troca invisível: a cortina do fundo cobre a tela com a mesma cor; depois ela recua.
   fim.add(() => {
     field.state.veil = 1;
-    field.invalidate();
+    field.aimVeil({ reveal: true });
     document.body.classList.add('is-veiled');
     requestAnimationFrame(() => requestAnimationFrame(() => {
       html.classList.remove('is-loading');
       startScroll();
       gsap.to(field.state, {
         veil: 0,
-        duration: 1.1,
+        duration: 1.5,
         ease: 'power2.inOut',
         onComplete: () => document.body.classList.remove('is-veiled'),
       });
       // Com ~60% da cortina recuada, a abertura da página pode começar.
-      gsap.delayedCall(0.6, resolve);
+      gsap.delayedCall(0.85, resolve);
     }));
   });
 }
