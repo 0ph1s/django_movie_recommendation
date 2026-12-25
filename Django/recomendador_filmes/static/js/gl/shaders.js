@@ -7,7 +7,8 @@
 // Passada 2 (COMPOSITE): divide a tela em células do tamanho de um caractere, lê os
 // tons no centro de cada uma e desenha o caractere ASCII de densidade equivalente
 // (" " no vazio, "@" no pleno), na cor da tinta dominante. Também desenha a cortina
-// da transição de página, que cobre a tela com caracteres da cor do fundo.
+// da transição de página: dois vetores (ciano e âmbar) partem de um ponto e abrem um ângulo,
+// que cobre a tela com caracteres da cor do fundo ou, na chegada, abre a passagem para ela.
 
 export const VERTEX = /* glsl */ `
 attribute vec2 aPos;
@@ -125,7 +126,12 @@ uniform float uCell;       // tamanho base da célula em pixels do dispositivo
 uniform float uDensity;    // intensidade geral das tintas
 uniform float uCyan;
 uniform float uAmber;
-uniform float uVeil;       // 0–1: cortina da transição de página
+uniform float uVeil;       // 0–1: quanto a cortina da transição cobre a tela
+uniform float uReveal;     // 0: o ângulo cobre a tela; 1: o ângulo abre um vão na cortina
+uniform vec2 uVertex;      // vértice do ângulo, em pixels do dispositivo
+uniform vec2 uAxis;        // bissetriz do ângulo (vetor unitário)
+uniform float uOpening;    // metade da abertura, em radianos
+uniform float uReach;      // comprimento dos vetores, em pixels do dispositivo
 uniform float uGlyphCount;
 uniform vec3 uSilverInk;
 uniform vec3 uCyanInk;
@@ -155,22 +161,53 @@ void main() {
   vec3 cor = vec3(0.0);
   float alfa = 0.0;
 
-  // Cortina: uma frente diagonal de caracteres cada vez mais densos, na cor do fundo,
-  // que termina em preenchimento sólido.
+  vec4 f = texture2D(uField, centro);
+  float densidade = uDensity;
+
   if (uVeil > 0.0) {
-    float frente = clamp(uVeil * 1.7 - (centro.x * 0.35 + centro.y * 0.35), 0.0, 1.0);
-    float cobre = frente > 0.97 ? 1.0 : glifo(frente, local);
-    over(cor, alfa, uNight, cobre);
-    // Borda da onda: uma faixa de caracteres ciano que marca a passagem da cortina.
-    float borda = max(1.0 - abs(frente - 0.32) / 0.3, 0.0);
-    if (borda > 0.0) over(cor, alfa, uCyanInk, glifo(borda, local) * borda);
+    float meio = sin(3.14159265 * uVeil);  // 0 nas pontas da transição, 1 no meio
+    vec2 v = centro * uRes - uVertex;
+    float r = length(v);
+    float ang = atan(uAxis.x * v.y - uAxis.y * v.x, dot(uAxis, v));
+    // Distância (em arco) até o vetor mais próximo: positiva dentro do ângulo. O campo do
+    // fundo ondula essa borda.
+    float dentro = (uOpening - abs(ang)) * (r + 0.25 * uRes.y);
+    float borda = dentro + (f.r - 0.3) * 0.12 * uRes.y * meio;
+
+    // Cortina: caracteres cada vez mais densos, na cor do fundo, até o preenchimento sólido.
+    float cobre = clamp(borda / (0.16 * uRes.y), 0.0, 1.0);
+    if (uReveal > 0.5) cobre = 1.0 - cobre;
+    else cobre *= step(r, uReach);
+    over(cor, alfa, uNight, cobre > 0.97 ? 1.0 : glifo(cobre, local));
+
+    // Os dois vetores: um núcleo cheio de três caracteres de largura e um rastro que se
+    // desfaz do lado já coberto.
+    vec3 tintaDoVetor = ang > 0.0 ? uCyanInk : uAmberInk;
+    float rastro = uReveal > 0.5 ? -dentro : dentro;
+    float nucleo = 3.0 * tamanho.x;
+    float raio = rastro < 0.0 ? 1.0 - smoothstep(0.0, tamanho.x, -rastro) : exp(-max(rastro - nucleo, 0.0) / (0.15 * uRes.y));
+    float forca = step(r, uReach) * smoothstep(0.0, 0.12, uReveal > 0.5 ? uVeil : 1.0 - uVeil);
+    raio *= forca;
+
+    // Transferidor: arcos concêntricos em torno do vértice, na cor do vetor que acabou de
+    // passar e só enquanto o ângulo se move.
+    float passo = 0.17 * uRes.y;
+    float arco = 1.0 - smoothstep(0.7, 1.5, abs(mod(r, passo) - 0.5 * passo) / tamanho.y);
+    vec3 tintaDoArco = mix(tintaDoVetor, uSilverInk, smoothstep(0.2, 0.7, rastro / uRes.y));
+    over(cor, alfa, tintaDoArco, glifo(0.85 * arco, local) * cobre * meio * 0.9);
+    // Um fundo na mesma tinta dá corpo ao núcleo: sozinho, o caractere cobre pouco da célula.
+    over(cor, alfa, tintaDoVetor, 0.35 * forca * step(0.0, rastro) * step(rastro, nucleo));
+    over(cor, alfa, tintaDoVetor, glifo(raio, local) * smoothstep(0.0, 0.4, raio));
+
+    // Sob a cortina o campo acende no meio do caminho e se apaga no fim: coberta, a tela fica
+    // lisa, igual à cortina CSS que segura a troca de página.
+    densidade = mix(uDensity, meio, cobre);
   }
 
   // Tons do campo no centro da célula; a tinta dominante define a cor do caractere.
-  vec4 f = texture2D(uField, centro);
-  float prata = f.r * uDensity;
-  float ciano = f.g * uCyan * uDensity;
-  float ambar = f.b * uAmber * (0.35 + 0.65 * uDensity);
+  float prata = f.r * densidade;
+  float ciano = f.g * uCyan * densidade;
+  float ambar = f.b * uAmber * (0.35 + 0.65 * densidade) * (1.0 - smoothstep(0.6, 1.0, uVeil));
   // Um caractere cobre bem menos da célula que um ponto cheio; a curva < 1 compensa,
   // puxando os tons médios para glifos mais densos.
   float tom = pow(clamp(max(prata, max(ciano, ambar)), 0.0, 1.0), 0.75);

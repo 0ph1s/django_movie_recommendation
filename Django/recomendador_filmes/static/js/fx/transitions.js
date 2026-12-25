@@ -1,6 +1,7 @@
-// Transição entre páginas: o fundo WebGL sobe para a frente do conteúdo e uma onda de
-// caracteres ASCII (com a borda em ciano) cobre a tela, enquanto o nome da página de
-// destino aparece no centro. Na página seguinte, a cortina recua e o nome some.
+// Transição entre páginas: o fundo WebGL sobe para a frente do conteúdo e dois vetores, ciano
+// e âmbar, partem do ponto clicado e abrem um ângulo de caracteres ASCII que cobre a tela,
+// enquanto o nome da página de destino aparece no centro. Na página seguinte, o ângulo se abre
+// de novo a partir do mesmo ponto, agora revelando o conteúdo, e o nome some.
 // Sem WebGL, uma cortina sólida faz o mesmo papel com um simples fade.
 import { gsap } from 'gsap';
 
@@ -14,19 +15,31 @@ const LABELS = {
   '/playground/': 'Playground',
 };
 
-/** Lê (e apaga) o aviso deixado pela página anterior: null, ou o nome do destino. */
+/** Lê (e apaga) o aviso deixado pela página anterior: null, ou { x, y, rotulo }. */
 function lerSinal() {
   try {
     const valor = sessionStorage.getItem(STORAGE_KEY);
     sessionStorage.removeItem(STORAGE_KEY);
-    return valor ? valor.slice(2) : null;  // formato "1|Nome"
+    return valor ? JSON.parse(valor) : null;
   } catch {
     return null;
   }
 }
 
-function gravarSinal(rotulo) {
-  try { sessionStorage.setItem(STORAGE_KEY, `1|${rotulo}`); } catch { /* modo privado: segue sem cortina */ }
+// O script do base.html também lê este valor, para mostrar o nome enquanto a página carrega.
+function gravarSinal(sinal) {
+  try { sessionStorage.setItem(STORAGE_KEY, JSON.stringify(sinal)); } catch { /* modo privado: segue sem cortina */ }
+}
+
+/** Ponto do clique em frações da tela; pelo teclado (sem coordenadas), o centro do link. */
+function pontoDoClique(evento, link) {
+  let { clientX: x, clientY: y } = evento;
+  if (evento.detail === 0) {
+    const r = link.getBoundingClientRect();
+    x = r.left + r.width / 2;
+    y = r.top + r.height / 2;
+  }
+  return { x: gsap.utils.clamp(0, 1, x / innerWidth), y: gsap.utils.clamp(0, 1, y / innerHeight) };
 }
 
 function rotuloDe(link) {
@@ -63,8 +76,8 @@ function mostrarRotulo(texto, { entrando }) {
     : gsap.fromTo(el, { autoAlpha: 1, yPercent: 0 }, { autoAlpha: 0, yPercent: -30, duration: 0.55, delay: 0.1, ease: 'power2.in' });
 }
 
-// A partir deste ponto da cortina (0–1) quase toda a tela está coberta e o nome pode entrar.
-const VEIL_LABEL_THRESHOLD = 0.75;
+// A partir deste ponto da cortina (0–1) o centro da tela já está coberto e o nome pode entrar.
+const VEIL_LABEL_THRESHOLD = 0.55;
 
 /**
  * Liga a transição de saída nos links internos e executa a de entrada.
@@ -72,20 +85,20 @@ const VEIL_LABEL_THRESHOLD = 0.75;
  */
 export function initTransitions(field, { reduced = false } = {}) {
   const html = document.documentElement;
-  const rotuloDeChegada = lerSinal();
+  const chegada = lerSinal();
 
   let entrada;
-  if (rotuloDeChegada !== null && field && !reduced) {
+  if (chegada && field && !reduced) {
     field.state.veil = 1;
-    field.invalidate();
+    field.aimVeil({ ...chegada, reveal: true });
     document.body.classList.add('is-veiled');
     // Só tira a cortina CSS depois que o canvas já desenhou a dele.
     requestAnimationFrame(() => requestAnimationFrame(() => html.classList.remove('is-entering')));
-    mostrarRotulo(rotuloDeChegada, { entrando: false });
+    mostrarRotulo(chegada.rotulo, { entrando: false });
     entrada = new Promise((resolve) => {
       gsap.to(field.state, {
         veil: 0,
-        duration: 1.05,
+        duration: 1.5,
         ease: 'power2.inOut',
         delay: 0.15,
         onComplete() {
@@ -94,7 +107,7 @@ export function initTransitions(field, { reduced = false } = {}) {
         },
       });
       // A partir de ~60% os caracteres já liberam a leitura: a intro pode começar.
-      gsap.delayedCall(0.65, resolve);
+      gsap.delayedCall(0.9, resolve);
     });
   } else {
     html.classList.remove('is-entering');
@@ -119,7 +132,8 @@ export function initTransitions(field, { reduced = false } = {}) {
     evento.preventDefault();
     const destino = link.href;
     const rotulo = rotuloDe(link);
-    gravarSinal(rotulo);
+    const ponto = pontoDoClique(evento, link);
+    gravarSinal({ ...ponto, rotulo });
     stopScroll();
 
     let saiu = false;
@@ -130,22 +144,24 @@ export function initTransitions(field, { reduced = false } = {}) {
     };
     // Se a animação não terminar (aba em segundo plano congela o requestAnimationFrame),
     // a navegação acontece mesmo assim.
-    setTimeout(sair, 1800);
+    setTimeout(sair, 2400);
 
     const nome = mostrarRotulo(rotulo, { entrando: true });
     if (field) {
       document.body.classList.add('is-veiled');
+      // Com a cortina de entrada ainda saindo, ela só volta a fechar, sem trocar de vértice.
+      if (field.state.veil === 0) field.aimVeil(ponto);
       gsap.to(field.state, {
         veil: 1,
-        duration: 0.8,
+        duration: 1.2,
         ease: 'power2.in',
         overwrite: true,
-        // O nome entra quando a cortina já cobriu quase tudo, para não se sobrepor ao conteúdo.
+        // O nome entra quando a cortina já cobriu o centro, para não se sobrepor ao conteúdo.
         onUpdate: () => {
           if (nome && !nome.isActive() && nome.progress() === 0 && field.state.veil >= VEIL_LABEL_THRESHOLD) nome.play();
         },
         // Um respiro depois de cobrir a tela, para o nome do destino ser lido.
-        onComplete: () => gsap.delayedCall(0.3, sair),
+        onComplete: () => gsap.delayedCall(0.2, sair),
       });
     } else {
       const cortina = solidCurtain();

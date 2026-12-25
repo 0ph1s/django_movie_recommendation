@@ -17,6 +17,19 @@ const CELL_CSS_PX = 9;
 const finePointer = window.matchMedia('(hover: hover) and (pointer: fine)');
 const MAX_DPR = 1.5;
 
+/**
+ * Metade da abertura (radianos) para o progresso `t` (0–1) da transição. `visivel` é o ângulo
+ * em que os vetores já passaram por todos os cantos da tela: dali em diante só falta o pedaço
+ * atrás do vértice, percorrido mais depressa. A folga no fim garante a tela inteira coberta.
+ */
+export function veilOpening(t, visivel) {
+  const RAPIDEZ = 3;
+  const FOLGA = 1.1;
+  const resto = (Math.PI + FOLGA - visivel) / RAPIDEZ;
+  const andado = t * (visivel + resto);
+  return andado <= visivel ? andado : visivel + (andado - visivel) * RAPIDEZ;
+}
+
 export class AsciiField {
   constructor(canvas, { reduced = false } = {}) {
     this.canvas = canvas;
@@ -30,6 +43,7 @@ export class AsciiField {
       focusY: 0.78,
       focusStrength: 0.8,
     };
+    this.veil = { x: 0.5, y: 0.5, reveal: false };
     this.pointer = { x: -1e4, y: -1e4, tx: -1e4, ty: -1e4, force: 0 };
     this.scroll = 0;
     this.time = 7.3;
@@ -64,6 +78,7 @@ export class AsciiField {
       field: this.#locations(this.fieldProgram, ['uRes', 'uFieldRes', 'uTime', 'uMouse', 'uForce', 'uScroll', 'uFocus']),
       composite: this.#locations(this.compositeProgram, [
         'uField', 'uGlyphs', 'uRes', 'uCell', 'uDensity', 'uCyan', 'uAmber', 'uVeil',
+        'uReveal', 'uVertex', 'uAxis', 'uOpening', 'uReach',
         'uGlyphCount', 'uSilverInk', 'uCyanInk', 'uAmberInk', 'uNight',
       ]),
     };
@@ -102,6 +117,16 @@ export class AsciiField {
   }
 
   invalidate() {
+    this.dirty = true;
+  }
+
+  /**
+   * Prepara a cortina, animada depois por `state.veil`. `x` e `y` são o vértice do ângulo em
+   * frações da tela, a partir do canto superior esquerdo. Com `reveal`, o ângulo abre um vão na
+   * cortina conforme `state.veil` vai de 1 a 0; sem, ele cobre a tela conforme vai de 0 a 1.
+   */
+  aimVeil({ x = 0.5, y = 0.5, reveal = false } = {}) {
+    this.veil = { x, y, reveal };
     this.dirty = true;
   }
 
@@ -165,13 +190,38 @@ export class AsciiField {
     gl.uniform1f(c.uDensity, s.density);
     gl.uniform1f(c.uCyan, s.cyan);
     gl.uniform1f(c.uAmber, s.amber);
-    gl.uniform1f(c.uVeil, s.veil);
+    this.#veilUniforms(c);
     gl.uniform1f(c.uGlyphCount, GLYPH_RAMP.length);
     gl.uniform3fv(c.uSilverInk, INKS.silver);
     gl.uniform3fv(c.uCyanInk, INKS.cyan);
     gl.uniform3fv(c.uAmberInk, INKS.amber);
     gl.uniform3fv(c.uNight, INKS.night);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+
+  #veilUniforms(c) {
+    const gl = this.gl;
+    const { x, y, reveal } = this.veil;
+    const vx = x * this.width;
+    const vy = (1 - y) * this.height;
+    // O ângulo se abre em direção ao centro da tela (ou para cima, se o vértice já está nele).
+    const dx = this.width / 2 - vx;
+    const dy = this.height / 2 - vy;
+    const distancia = Math.hypot(dx, dy);
+    const eixo = distancia > this.cell * 4 ? Math.atan2(dy, dx) : Math.PI / 2;
+    const cantos = [[0, 0], [this.width, 0], [0, this.height], [this.width, this.height]];
+    const visivel = Math.max(...cantos.map(([cx, cy]) => {
+      const a = Math.atan2(cy - vy, cx - vx) - eixo;
+      return Math.abs(Math.atan2(Math.sin(a), Math.cos(a)));
+    }));
+    const t = reveal ? 1 - this.state.veil : this.state.veil;
+    gl.uniform1f(c.uVeil, this.state.veil);
+    gl.uniform1f(c.uReveal, reveal ? 1 : 0);
+    gl.uniform2f(c.uVertex, vx, vy);
+    gl.uniform2f(c.uAxis, Math.cos(eixo), Math.sin(eixo));
+    gl.uniform1f(c.uOpening, veilOpening(t, visivel));
+    // Os vetores disparam do vértice antes de começar a se afastar.
+    gl.uniform1f(c.uReach, Math.min(t / 0.06, 1) * Math.hypot(this.width, this.height));
   }
 
   #onPointer(e) {
